@@ -95,98 +95,86 @@ double TGrishaginProblem::Compute(int index, const vector<double>& y) const
   return(-sqrt(d1*d1 + d2*d2));
 }
 
+namespace
+{
+  struct GradientTerms
+  {
+    double snx[7], csx[7], sny[7], csy[7];
+    double d1, d2, norm;
+
+    GradientTerms(const GrishaginOption& option, const vector<double>& y)
+    {
+      const double sx1 = sin(M_PI*y[0]);
+      const double cx1 = cos(M_PI*y[0]);
+      const double sy1 = sin(M_PI*y[1]);
+      const double cy1 = cos(M_PI*y[1]);
+      snx[0] = sx1;
+      csx[0] = cx1;
+      sny[0] = sy1;
+      csy[0] = cy1;
+      for (int i = 0; i < 6; i++) {
+        snx[i + 1] = snx[i] * cx1 + csx[i] * sx1;
+        csx[i + 1] = csx[i] * cx1 - snx[i] * sx1;
+        sny[i + 1] = sny[i] * cy1 + csy[i] * sy1;
+        csy[i + 1] = csy[i] * cy1 - sny[i] * sy1;
+      }
+      d1 = 0;
+      d2 = 0;
+      for (int i = 0; i < 7; i++)
+        for (int j = 0; j < 7; j++) {
+          d1 = d1 + option.af[i][j] * snx[i] * sny[j] + option.bf[i][j] * csx[i] * csy[j];
+          d2 = d2 + option.cf[i][j] * snx[i] * sny[j] - option.df[i][j] * csx[i] * csy[j];
+        }
+      norm = sqrt(d1*d1 + d2*d2);
+    }
+
+    double DerivativeX(const GrishaginOption& option) const
+    {
+      double t1 = 0, t2 = 0;
+      for (int i = 0; i < 7; i++)
+        for (int j = 0; j < 7; j++) {
+          t1 += option.af[i][j] * M_PI*(i + 1)*csx[i] * sny[j];
+          t1 -= option.bf[i][j] * M_PI*(i + 1)*snx[i] * csy[j];
+          t2 += option.cf[i][j] * M_PI*(i + 1)*csx[i] * sny[j];
+          t2 += option.df[i][j] * M_PI*(i + 1)*snx[i] * csy[j];
+        }
+      return(-(t1*d1 + t2*d2) / norm);
+    }
+
+    double DerivativeY(const GrishaginOption& option) const
+    {
+      double t1 = 0, t2 = 0;
+      for (int i = 0; i < 7; i++)
+        for (int j = 0; j < 7; j++) {
+          t1 += option.af[i][j] * M_PI*(j + 1)*snx[i] * csy[j];
+          t1 -= option.bf[i][j] * M_PI*(j + 1)*csx[i] * sny[j];
+          t2 += option.cf[i][j] * M_PI*(j + 1)*snx[i] * csy[j];
+          t2 += option.df[i][j] * M_PI*(j + 1)*csx[i] * sny[j];
+        }
+      return(-(t1*d1 + t2*d2) / norm);
+    }
+  };
+}
+
 // ------------------------------------------------------------------------------------------------
 double TGrishaginProblem::CalculateXDerivative(const vector<double>& y) const
 {
-  int i, j;
-  double dd, d1, d2, t1, t2, sx1, cx1, sy1, cy1;
-  double snx[7], csx[7], sny[7], csy[7];
-
-  d1 = M_PI*y[0];
-  d2 = M_PI*y[1];
-  sx1 = sin(d1);
-  cx1 = cos(d1);
-  sy1 = sin(d2);
-  cy1 = cos(d2);
-  snx[0] = sx1;
-  csx[0] = cx1;
-  sny[0] = sy1;
-  csy[0] = cy1;
-  for (i = 0; i < 6; i++) {
-    snx[i + 1] = snx[i] * cx1 + csx[i] * sx1;
-    csx[i + 1] = csx[i] * cx1 - snx[i] * sx1;
-    sny[i + 1] = sny[i] * cy1 + csy[i] * sy1;
-    csy[i + 1] = csy[i] * cy1 - sny[i] * sy1;
-  }
-  d1 = 0;
-  d2 = 0;
-  for (i = 0; i < 7; i++)
-    for (j = 0; j < 7; j++) {
-      d1 = d1 + option.af[i][j] * snx[i] * sny[j] + option.bf[i][j] * csx[i] * csy[j];
-      d2 = d2 + option.cf[i][j] * snx[i] * sny[j] - option.df[i][j] * csx[i] * csy[j];
-    }
-  dd = sqrt(d1*d1 + d2*d2);
-  t1 = 0;
-  t2 = 0;
-  for (i = 0; i < 7; i++)
-    for (j = 0; j < 7; j++) {
-      t1 += option.af[i][j] * M_PI*(i + 1)*csx[i] * sny[j];
-      t1 -= option.bf[i][j] * M_PI*(i + 1)*snx[i] * csy[j];
-      t2 += option.cf[i][j] * M_PI*(i + 1)*csx[i] * sny[j];
-      t2 += option.df[i][j] * M_PI*(i + 1)*snx[i] * csy[j];
-    }
-  return(-(t1*d1 + t2*d2) / dd);
+  return GradientTerms(option, y).DerivativeX(option);
 }
 
 // ------------------------------------------------------------------------------------------------
 double TGrishaginProblem::CalculateYDerivative(const vector<double>& y) const
 {
-  int i, j;
-  double dd, d1, d2, t1, t2, sx1, cx1, sy1, cy1;
-  double snx[7], csx[7], sny[7], csy[7];
-
-  d1 = M_PI*y[0];
-  d2 = M_PI*y[1];
-  sx1 = sin(d1);
-  cx1 = cos(d1);
-  sy1 = sin(d2);
-  cy1 = cos(d2);
-  snx[0] = sx1;
-  csx[0] = cx1;
-  sny[0] = sy1;
-  csy[0] = cy1;
-  for (i = 0; i < 6; i++) {
-    snx[i + 1] = snx[i] * cx1 + csx[i] * sx1;
-    csx[i + 1] = csx[i] * cx1 - snx[i] * sx1;
-    sny[i + 1] = sny[i] * cy1 + csy[i] * sy1;
-    csy[i + 1] = csy[i] * cy1 - sny[i] * sy1;
-  }
-  d1 = 0;
-  d2 = 0;
-  for (i = 0; i < 7; i++)
-    for (j = 0; j < 7; j++) {
-      d1 = d1 + option.af[i][j] * snx[i] * sny[j] + option.bf[i][j] * csx[i] * csy[j];
-      d2 = d2 + option.cf[i][j] * snx[i] * sny[j] - option.df[i][j] * csx[i] * csy[j];
-    }
-  dd = sqrt(d1*d1 + d2*d2);
-  t1 = 0;
-  t2 = 0;
-  for (i = 0; i < 7; i++)
-    for (j = 0; j < 7; j++) {
-      t1 += option.af[i][j] * M_PI*(j + 1)*snx[i] * csy[j];
-      t1 -= option.bf[i][j] * M_PI*(j + 1)*csx[i] * sny[j];
-      t2 += option.cf[i][j] * M_PI*(j + 1)*snx[i] * csy[j];
-      t2 += option.df[i][j] * M_PI*(j + 1)*csx[i] * sny[j];
-    }
-  return(-(t1*d1 + t2*d2) / dd);
+  return GradientTerms(option, y).DerivativeY(option);
 }
 
 // ------------------------------------------------------------------------------------------------
 vector<double> TGrishaginProblem::ComputeDerivatives(int index, const vector<double>& y) const
 {
   vector<double> res(2);
-  res[0] = CalculateXDerivative(y);
-  res[1] = CalculateYDerivative(y);
+  const GradientTerms terms(option, y);
+  res[0] = terms.DerivativeX(option);
+  res[1] = terms.DerivativeY(option);
   return res;
 }
 
